@@ -1,0 +1,76 @@
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ValueId(pub u32);
+
+impl fmt::Display for ValueId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>)
+        -> fmt::Result
+    {
+        write!(f, "%{}", self.0)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Op {
+    Const(i64),
+    Add(ValueId, ValueId),
+    Mul(ValueId, ValueId),
+    Print(ValueId),
+}
+
+impl Op {
+    pub fn operands(&self) -> Vec<ValueId> {
+        match self {
+            Op::Const(_) => vec![],
+            Op::Add(a, b) | Op::Mul(a, b) => {
+                vec![*a, *b]
+            }
+            Op::Print(v) => vec![*v],
+        }
+    }
+
+    pub fn has_side_effect(&self) -> bool {
+        matches!(self, Op::Print(_))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Instruction {
+    pub result: Option<ValueId>,
+    pub op: Op,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct IR {
+    pub instructions: Vec<Instruction>,
+}
+
+impl fmt::Display for IR {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>)
+        -> fmt::Result
+    {
+        for inst in &self.instructions {
+            if let Some(result) = inst.result {
+                write!(f, "{} = ", result)?;
+            }
+
+            match &inst.op {
+                Op::Const(v) => {
+                    writeln!(f, "const {}", v)?;
+                }
+                Op::Add(a, b) => {
+                    writeln!(f, "add {}, {}", a, b)?;
+                }
+                Op::Mul(a, b) => {
+                    writeln!(f, "mul {}, {}", a, b)?;
+                }
+                Op::Print(v) => {
+                    writeln!(f, "print {}", v)?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
