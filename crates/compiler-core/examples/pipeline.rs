@@ -1,9 +1,9 @@
-use mini_compiler::ast::{Expr, Program, Stmt};
-use mini_compiler::lowering::Lowering;
-use mini_compiler::passes::PassManager;
-use mini_compiler::passes::constant_folding::ConstantFolding;
-use mini_compiler::passes::dce::DeadCodeElimination;
-use mini_compiler::{interpreter, verifier};
+use compiler_core::ast::{Expr, Program, Stmt};
+use compiler_core::lowering::Lowering;
+use compiler_core::passes::PassManager;
+use compiler_core::passes::constant_folding::ConstantFolding;
+use compiler_core::passes::dce::DeadCodeElimination;
+use compiler_core::{interpreter, verifier};
 
 fn main() -> Result<(), String> {
     let program = Program {

@@ -4,7 +4,7 @@
 
 ## 编译流程
 
-完整的文本前端通常把源码切成 token，再解析成 AST。本项目从手工构造的 AST 开始，演示树形语法如何转成可验证、优化和解释执行的线性指令。
+完整的文本前端通常把源码切成 token，再解析成 AST。本项目支持手工构造 AST，也可以通过 `compute!` 在 Rust 编译期把 DSL 转成 AST。两条入口复用同一套编译器核心。
 
 ```text
 手工构造 AST → Lowering → 原始 IR → Verifier → 解释执行（记录基线）
@@ -17,16 +17,16 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [src/lib.rs](../src/lib.rs) | 导出编译器的各个模块 |
-| [src/main.rs](../src/main.rs) | 构造示例 AST、运行整个流程并比较输出 |
-| [src/ast.rs](../src/ast.rs) | 定义表达式、语句和程序 |
-| [src/ir.rs](../src/ir.rs) | 定义 SSA 值、操作、指令和文本输出 |
-| [src/lowering.rs](../src/lowering.rs) | 解析变量绑定并从 AST 生成 IR |
-| [src/verifier.rs](../src/verifier.rs) | 检查指令和 SSA 引用是否合法 |
-| [src/passes/mod.rs](../src/passes/mod.rs) | 定义 Pass 接口，编排执行和校验 |
-| [src/passes/constant_folding.rs](../src/passes/constant_folding.rs) | 预计算常量运算 |
-| [src/passes/dce.rs](../src/passes/dce.rs) | 删除对输出无贡献的指令 |
-| [src/interpreter.rs](../src/interpreter.rs) | 按顺序执行 IR 并收集输出 |
+| [compiler-macro](../crates/compiler-macro/src/lib.rs) | 解析 DSL、复用核心编译流程并生成输出向量 |
+| [pipeline.rs](../crates/compiler-core/examples/pipeline.rs) | 构造示例 AST、运行整个流程并比较输出 |
+| [src/ast.rs](../crates/compiler-core/src/ast.rs) | 定义表达式、语句和程序 |
+| [src/ir.rs](../crates/compiler-core/src/ir.rs) | 定义 SSA 值、操作、指令和文本输出 |
+| [src/lowering.rs](../crates/compiler-core/src/lowering.rs) | 解析变量绑定并从 AST 生成 IR |
+| [src/verifier.rs](../crates/compiler-core/src/verifier.rs) | 检查指令和 SSA 引用是否合法 |
+| [src/passes/mod.rs](../crates/compiler-core/src/passes/mod.rs) | 定义 Pass 接口，编排执行和校验 |
+| [src/passes/constant_folding.rs](../crates/compiler-core/src/passes/constant_folding.rs) | 预计算常量运算 |
+| [src/passes/dce.rs](../crates/compiler-core/src/passes/dce.rs) | 删除对输出无贡献的指令 |
+| [src/interpreter.rs](../crates/compiler-core/src/interpreter.rs) | 按顺序执行 IR 并收集输出 |
 
 ## AST → IR
 
@@ -67,7 +67,7 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 
 ## 内置示例
 
-以下语法用于展示 [main.rs](../src/main.rs) 中手工构造的程序。
+以下语法用于展示 [pipeline.rs](../crates/compiler-core/examples/pipeline.rs) 中手工构造的程序。
 
 ```text
 let a = 2 + 3;
@@ -76,7 +76,7 @@ let unused = 100 + 200;
 print(b);
 ```
 
-`cargo run` 的 IR 输出：
+`cargo run -p compiler-core --example pipeline` 的 IR 输出：
 
 ```text
 === Original IR ===

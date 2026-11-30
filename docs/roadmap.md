@@ -10,24 +10,27 @@
 | V0.4 | 图分析 | 建立使用到定义（Use-Def）及定义到使用（Def-Use）的索引。替换操作数后，索引和 IR 保持一致。对于无环数据依赖，能按拓扑顺序遍历。 |
 | V0.5 | 类型系统 | 先加入 `Bool` 和比较操作，再按需要扩展 `Float`、`String`、`Dataset` 或 `Tensor`。为操作定义输入输出约束，验证合法转换并拒绝类型不匹配。 |
 | V0.6 | 控制流 | 引入 BasicBlock、CFG 和分支，使用 Phi 节点或块参数合并路径上的值。扩展 Verifier 检查块终结指令、支配关系和合流参数，并用条件分支与循环验证解释执行。 |
-| V0.7 | DSL 和过程宏 | 将 DSL 的 token 解析成现有 AST，复用 lowering 和优化流程。用 `syn` 解析、用 `quote` 生成 Rust 代码，给语法和变量错误保留源码位置。 |
+| V0.7 | DSL 和过程宏 | 基础 `compute!` 已实现。DSL 可随类型系统与控制流扩展。 |
 | V0.8 | 多层工作流 IR | 将逻辑计划转换为物理计划，再由运行时执行。用一个读取、过滤、映射、写出的例子验证数据依赖及副作用顺序。 |
 
 扩展时可以先为现有流程补齐回归测试，覆盖未定义变量、非法 SSA、同名变量遮蔽、整数溢出和多条 `Print` 的顺序。对优化 Pass，分别检查生成的 IR 以及优化前后的执行结果。
 
 ## 接入 Rust 过程宏
 
-计划中的 DSL 可以沿用现有计算示例：
+`compute!` 支持 `let`、`print`、`i64` 字面量、变量、括号、加法和乘法。语句以分号结尾。
 
-```rust,ignore
+```rust
+use compiler_macro::compute;
+
 let result = compute! {
     let a = 2 + 3;
     let b = a * 4;
     print(b);
 };
+assert_eq!(result, vec![20]);
 ```
 
-接入时可将项目拆成 Cargo workspace。将 AST、IR、校验与优化放入 `compiler-core`，由 `compiler-macro` 负责 token 解析、诊断和 Rust 代码生成。如果生成的代码需要执行计划，再用 `compiler-runtime` 提供运行时接口。编译器核心可以继续用普通 Rust 程序调用和测试。
+Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。`compiler-macro` 使用 `syn` 解析 DSL，在编译期优化并执行程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。
 
 ## 扩展到工作流
 
