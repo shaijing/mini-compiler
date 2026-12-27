@@ -1,13 +1,9 @@
-use compiler_core::lowering::Lowering;
-use compiler_core::passes::{Pass, constant_folding::ConstantFolding, dce::DeadCodeElimination};
-use compiler_core::{interpreter, verifier};
+use compiler_core::interpreter;
+use compiler_dsl::Input;
 use proc_macro::TokenStream;
 use proc_macro2::Span;
 use quote::quote;
 use syn::{Error, parse_macro_input};
-
-mod parser;
-use parser::Input;
 
 /// Evaluates a mini-compiler program and returns its print outputs as a `Vec<i64>`.
 ///
@@ -49,13 +45,6 @@ pub fn compute(tokens: TokenStream) -> TokenStream {
 
 fn evaluate(input: Input) -> syn::Result<Vec<i64>> {
     let compiler_error = |message| Error::new(Span::call_site(), message);
-    let mut ir = Lowering::default()
-        .lower(&input.program)
-        .map_err(compiler_error)?;
-
-    verifier::verify(&ir).map_err(compiler_error)?;
-    ConstantFolding.run(&mut ir).map_err(compiler_error)?;
-    verifier::verify(&ir).map_err(compiler_error)?;
-    DeadCodeElimination.run(&mut ir).map_err(compiler_error)?;
+    let ir = input.into_ir().map_err(compiler_error)?;
     interpreter::execute(&ir).map_err(compiler_error)
 }

@@ -2,7 +2,7 @@
 
 [返回文档首页](README.md)
 
-当前实现已覆盖手工 AST、线性 SSA、Lowering、Verifier、PassManager、常量折叠、死代码消除和解释执行。下面的阶段编号表示建议的开发顺序。
+当前实现已覆盖手工 AST、DSL 解析、线性 SSA、Lowering、Verifier、PassManager、常量折叠、死代码消除、解释执行和 LLVM 本机代码生成。下面的阶段编号表示建议的开发顺序。
 
 | 阶段 | 方向 | 可验证的结果 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ let result = compute! {
 assert_eq!(result, vec![20]);
 ```
 
-Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。`compiler-macro` 使用 `syn` 解析 DSL，在编译期优化并执行程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。
+Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。`compiler-dsl` 使用 `syn` 解析 DSL，供 `compiler-macro` 和命令行编译器共用。宏在编译期执行优化后的程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。
 
 ## 扩展到工作流
 

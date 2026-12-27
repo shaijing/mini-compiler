@@ -4,20 +4,22 @@
 
 ## 编译流程
 
-完整的文本前端通常把源码切成 token，再解析成 AST。本项目支持手工构造 AST，也可以通过 `compute!` 在 Rust 编译期把 DSL 转成 AST。两条入口复用同一套编译器核心。
+可以手工构造 AST，也可以通过 `compiler-dsl` 把源码或 `compute!` 的输入解析为 AST。命令行与过程宏共用解析、Lowering、校验和优化逻辑。
 
 ```text
-手工构造 AST → Lowering → 原始 IR → Verifier → 解释执行（记录基线）
-                              │
-                              └→ PassManager
-                                   → 常量折叠 → 校验
-                                   → 死代码消除 → 校验
-                                   → 优化后 IR → 解释执行 → 对比输出
+AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代码消除 → 校验
+  ↓ 优化完成
+优化后 IR
+  ├─ 解释器 → Vec<i64>
+  └─ LLVM IR → 目标文件 → cc → 可执行文件
 ```
 
 | 文件 | 职责 |
 | --- | --- |
-| [compiler-macro](../crates/compiler-macro/src/lib.rs) | 解析 DSL、复用核心编译流程并生成输出向量 |
+| [compiler-dsl](../crates/compiler-dsl/src/lib.rs) | 解析 DSL 并生成优化后的 IR |
+| [compiler-macro](../crates/compiler-macro/src/lib.rs) | 在编译期解释执行 IR 并生成输出向量 |
+| [compiler-llvm](../crates/compiler-llvm/src/lib.rs) | 生成 LLVM IR、目标文件和本机可执行文件 |
+| [mini-compiler](../crates/compiler-llvm/src/main.rs) | 读取源码文件、报告错误并调用 LLVM 后端 |
 | [pipeline.rs](../crates/compiler-core/examples/pipeline.rs) | 构造示例 AST、运行整个流程并比较输出 |
 | [src/ast.rs](../crates/compiler-core/src/ast.rs) | 定义表达式、语句和程序 |
 | [src/ir.rs](../crates/compiler-core/src/ir.rs) | 定义 SSA 值、操作、指令和文本输出 |
@@ -64,6 +66,20 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 1. **常量折叠**从前往后遍历，用一张表记录已知常量。如果加法或乘法的两个操作数都是常量，就将原操作替换为 `Const`，保留结果 ID，使下游指令可以继续引用它。折叠和解释器均使用 `wrapping_add` 和 `wrapping_mul`，让整数溢出的行为保持一致。
 2. **死代码消除**从后往前遍历，以有副作用的 `Print` 为起点追踪依赖。保留一条指令时，把它引用的值标为活跃。遍历结束后恢复保留指令的原始顺序。没有活跃结果的纯计算可以删除。
 3. **解释执行**先校验 IR，再按指令顺序维护 `ValueId → i64` 的映射。`Print` 将值追加到 `Vec<i64>`，调用方可以直接比较优化前后的输出及其顺序。
+
+## LLVM 后端
+
+`compiler_llvm::compile_executable(&ir, output)` 接受优化前或优化后的 IR。后端先用核心库的 Verifier 检查 SSA 引用，再通过 Inkwell 创建本机目标机器，设置模块的目标三元组和数据布局，并构造返回值为 `i32` 的 `main` 函数。
+
+| IR 操作 | LLVM 实现 |
+| --- | --- |
+| `Const` | 构造 `i64` 常量 |
+| `Add`、`Mul` | 生成不带 `nsw` 或 `nuw` 标记的整数运算，保持回绕语义 |
+| `Print` | 调用 C 运行库的 `printf("%lld\n", value)` |
+
+后端按 `ValueId` 保存 LLVM 值，允许死代码消除后编号不连续。当前 DSL 的算术操作数都能在编译期确定，所以优化后通常只剩常量和输出。[集成测试](../crates/compiler-llvm/tests/native.rs)也直接编译未优化的 IR，将两种可执行文件的输出与解释器逐行比较。
+
+`main` 返回 0。LLVM 验证模块后生成位置无关的目标代码。后端在输出目录下创建临时目录，写入目标文件，调用 `cc` 链接，成功后才把可执行文件移到指定位置。
 
 ## 内置示例
 

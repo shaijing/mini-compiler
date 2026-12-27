@@ -8,6 +8,7 @@ proc-macro = true
 
 [dependencies]
 compiler-core = { path = "../compiler-core" }
+compiler-dsl = { path = "../compiler-dsl" }
 proc-macro2 = "1"
 quote = "1"
 syn = "3"

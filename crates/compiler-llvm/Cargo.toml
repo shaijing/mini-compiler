@@ -1,0 +1,16 @@
+[package]
+name = "compiler-llvm"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "mini-compiler"
+path = "src/main.rs"
+
+[dependencies]
+compiler-core = { path = "../compiler-core" }
+compiler-dsl = { path = "../compiler-dsl" }
+inkwell = { version = "0.11", features = ["llvm23-1-prefer-dynamic"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = "3"
+tempfile = "3"
