@@ -30,7 +30,7 @@ let result = compute! {
 assert_eq!(result, vec![20]);
 ```
 
-Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。`compiler-dsl` 使用 `syn` 解析 DSL，供 `compiler-macro` 和命令行编译器共用。宏在编译期执行优化后的程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。
+Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。命令行通过 `compiler-frontend` 解析文本，过程宏通过 `compiler-dsl` 和 `syn` 解析 Rust Token 流。宏在编译期执行优化后的程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。
 
 ## 扩展到工作流
 

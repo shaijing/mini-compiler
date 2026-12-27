@@ -2,9 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::{env, fs};
 
-use compiler_dsl::Input;
 use compiler_llvm::compile_executable;
-use proc_macro2::LineColumn;
 
 const USAGE: &str = "Usage: mini-compiler <input.mini> [-o <executable>] (default: a.out)";
 
@@ -44,10 +42,8 @@ fn run() -> Result<(), String> {
         return Err("input and output must be different files".into());
     }
 
-    let program = syn::parse_str::<Input>(&source).map_err(|error| {
-        let LineColumn { line, column } = error.span().start();
-        format!("{}:{line}:{}: {error}", input.display(), column + 1)
-    })?;
-    let ir = program.into_ir()?;
+    let program = compiler_frontend::parse(&source)
+        .map_err(|error| format!("{}:{error}", input.display()))?;
+    let ir = compiler_core::optimized_ir(&program)?;
     compile_executable(&ir, &output).map_err(|e| format!("{}: {e}", output.display()))
 }

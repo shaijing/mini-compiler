@@ -9,8 +9,6 @@ path = "src/main.rs"
 
 [dependencies]
 compiler-core = { path = "../compiler-core" }
-compiler-dsl = { path = "../compiler-dsl" }
+compiler-frontend = { path = "../compiler-frontend" }
 inkwell = { version = "0.11", features = ["llvm23-1-prefer-dynamic"] }
-proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = "3"
 tempfile = "3"

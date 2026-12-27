@@ -2,6 +2,7 @@
 members = [
     "crates/compiler-core",
     "crates/compiler-dsl",
+    "crates/compiler-frontend",
     "crates/compiler-macro",
     "crates/compiler-llvm",
 ]

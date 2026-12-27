@@ -2,9 +2,6 @@ use std::collections::HashSet;
 
 use compiler_core::ast::{Expr, Program, Stmt};
 use compiler_core::ir::IR;
-use compiler_core::lowering::Lowering;
-use compiler_core::passes::{Pass, constant_folding::ConstantFolding, dce::DeadCodeElimination};
-use compiler_core::verifier;
 use syn::parse::{Parse, ParseStream};
 use syn::{Error, Ident, LitInt, Result, Token, parenthesized};
 
@@ -17,15 +14,8 @@ pub struct Input {
 }
 
 impl Input {
-    /// Lower and optimize the DSL for both the macro and the native compiler.
     pub fn into_ir(self) -> std::result::Result<IR, String> {
-        let mut ir = Lowering::default().lower(&self.program)?;
-        verifier::verify(&ir)?;
-        ConstantFolding.run(&mut ir)?;
-        verifier::verify(&ir)?;
-        DeadCodeElimination.run(&mut ir)?;
-        verifier::verify(&ir)?;
-        Ok(ir)
+        compiler_core::optimized_ir(&self.program)
     }
 }
 

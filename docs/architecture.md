@@ -4,7 +4,7 @@
 
 ## 编译流程
 
-可以手工构造 AST，也可以通过 `compiler-dsl` 把源码或 `compute!` 的输入解析为 AST。命令行与过程宏共用解析、Lowering、校验和优化逻辑。
+命令行用 `compiler-frontend` 解析 `.mini` 文件，`compute!` 过程宏用 `compiler-dsl` 解析 Rust 提供的 Token 流。两个入口生成同一种 AST，再调用 `compiler_core::optimized_ir` 完成 Lowering、校验和优化。也可以手工构造 AST。
 
 ```text
 AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代码消除 → 校验
@@ -16,7 +16,9 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
 
 | 文件 | 职责 |
 | --- | --- |
-| [compiler-dsl](../crates/compiler-dsl/src/lib.rs) | 解析 DSL 并生成优化后的 IR |
+| [lexer.rs](../crates/compiler-frontend/src/lexer.rs) | 将源码切分成带字节偏移的 Token |
+| [parser.rs](../crates/compiler-frontend/src/parser.rs) | 递归下降解析语句和表达式，生成 AST |
+| [compiler-dsl](../crates/compiler-dsl/src/lib.rs) | 使用 `syn` 解析过程宏输入 |
 | [compiler-macro](../crates/compiler-macro/src/lib.rs) | 在编译期解释执行 IR 并生成输出向量 |
 | [compiler-llvm](../crates/compiler-llvm/src/lib.rs) | 生成 LLVM IR、目标文件和本机可执行文件 |
 | [runtime/lib.rs](../crates/compiler-llvm/runtime/lib.rs) | 将有符号整数格式化为十进制并输出 |
@@ -31,6 +33,20 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
 | [src/passes/constant_folding.rs](../crates/compiler-core/src/passes/constant_folding.rs) | 预计算常量运算 |
 | [src/passes/dce.rs](../crates/compiler-core/src/passes/dce.rs) | 删除对输出无贡献的指令 |
 | [src/interpreter.rs](../crates/compiler-core/src/interpreter.rs) | 按顺序执行 IR 并收集输出 |
+
+## 源码 → AST
+
+`compiler_frontend::lexer::tokenize` 跳过空白、行注释和块注释。`compiler_frontend::parse` 调用词法分析器，再按下列规则解析。花括号表示重复零次或多次，方括号表示可选。
+
+```text
+program    = { statement ";" }
+statement  = "let" identifier "=" expression | "print" "(" expression ")"
+expression = product { "+" product }
+product    = atom { "*" atom }
+atom       = [ "-" ] integer | identifier | "(" expression ")"
+```
+
+`print` 在语句开头表示输出。解析 `2 + 3 * 4` 时，`product` 先把 `3 * 4` 组成子树，`expression` 再构造加法。负号只用于整数字面量。解析器在读完 `let` 右侧后才登记变量名。遇到非法字符、语法错误或未定义变量时，命令行会报告文件名和从 1 开始的行、列号。
 
 ## AST → IR
 

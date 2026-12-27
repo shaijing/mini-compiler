@@ -43,14 +43,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "compiler-frontend"
+version = "0.1.0"
+dependencies = [
+ "compiler-core",
+]
+
+[[package]]
 name = "compiler-llvm"
 version = "0.1.0"
 dependencies = [
  "compiler-core",
- "compiler-dsl",
+ "compiler-frontend",
  "inkwell",
- "proc-macro2",
- "syn",
  "tempfile",
 ]
 

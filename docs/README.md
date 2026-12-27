@@ -2,7 +2,7 @@
 
 这是一个用 Rust 2024 实现的教学编译器，支持整数表达式、变量绑定和输出语句。可以用 `mini-compiler` 把源码编译成本机可执行文件，也可以用 `compute!` 在 Rust 编译期求值，或直接构造 AST 交给解释器执行。
 
-- [架构与实现](architecture.md)说明 AST、线性 SSA IR、Verifier、PassManager 和解释器如何协作，并给出各阶段的实际输出。
+- [架构与实现](architecture.md)介绍手写前端、AST、线性 SSA IR、优化、解释器和 LLVM 后端。
 - [DSL 用法与后续路线](roadmap.md)给出 `compute!` 示例，以及规则改写、图分析、类型系统、控制流和工作流执行的扩展方向。
 
 ## 生成可执行文件
@@ -23,9 +23,17 @@ cargo run -p compiler-llvm -- crates/compiler-llvm/examples/compute.mini -o targ
 42
 ```
 
-源码使用与 `compute!` 相同的语法，直接写 `let` 和 `print` 语句。省略 `-o` 时输出到当前目录的 `a.out`。要重复编译自己的程序，可先执行 `cargo build --release -p compiler-llvm`，再使用 `./target/release/mini-compiler input.mini -o program`。
+源码直接写 `let` 和 `print` 语句。省略 `-o` 时输出到当前目录的 `a.out`。要重复编译自己的程序，可先执行 `cargo build --release -p compiler-llvm`，再使用 `./target/release/mini-compiler input.mini -o program`。
 
 在 Linux x86-64 上，生成的程序自带用 Rust 编写的 [`mini_print`](../crates/compiler-llvm/runtime/lib.rs)，直接通过 Linux 系统调用输出和退出。`cc` 只负责链接，运行程序无需 libc、Rust 标准库或 LLVM。其他平台仍使用系统启动代码和 C 运行库的 `putchar` 输出字节。
+
+## 单独测试前端
+
+`compiler_frontend::parse(source)` 将源码解析为 `compiler_core::ast::Program`。手写前端只依赖 `compiler-core`，可以在没有 LLVM 的环境中运行以下测试。
+
+```sh
+cargo test -p compiler-frontend
+```
 
 ## 运行解释器和过程宏
 
