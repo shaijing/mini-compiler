@@ -25,7 +25,7 @@ cargo run -p compiler-llvm -- crates/compiler-llvm/examples/compute.mini -o targ
 
 源码使用与 `compute!` 相同的语法，直接写 `let` 和 `print` 语句。省略 `-o` 时输出到当前目录的 `a.out`。要重复编译自己的程序，可先执行 `cargo build --release -p compiler-llvm`，再使用 `./target/release/mini-compiler input.mini -o program`。
 
-目前后端面向本机，在 Linux x86-64 上验证过。生成的程序使用系统 C 运行库，运行时无需 LLVM。
+在 Linux x86-64 上，生成的程序自带用 Rust 编写的 [`mini_print`](../crates/compiler-llvm/runtime/lib.rs)，直接通过 Linux 系统调用输出和退出。`cc` 只负责链接，运行程序无需 libc、Rust 标准库或 LLVM。其他平台仍使用系统启动代码和 C 运行库的 `putchar` 输出字节。
 
 ## 运行解释器和过程宏
 

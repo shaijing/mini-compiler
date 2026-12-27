@@ -16,6 +16,9 @@ use inkwell::targets::{
 };
 use inkwell::values::IntValue;
 
+// Embed the runtime so the installed compiler needs no separate runtime files.
+const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.o"));
+
 /// Compile optimized or unoptimized IR into a host executable. Each print writes
 /// one signed decimal integer followed by a newline to standard output.
 pub fn compile_executable(ir: &IR, output: impl AsRef<Path>) -> Result<(), Box<dyn Error>> {
@@ -55,11 +58,8 @@ fn build_main<'ctx>(
     let builder = context.create_builder();
     builder.position_at_end(context.append_basic_block(main, "entry"));
 
-    let ptr = context.ptr_type(Default::default());
-    let printf = module.add_function("printf", i32_type.fn_type(&[ptr.into()], true), None);
-    let format = builder
-        .build_global_string_ptr("%lld\n", "format")?
-        .as_pointer_value();
+    let print_type = context.void_type().fn_type(&[i64_type.into()], false);
+    let print = module.add_function("mini_print", print_type, None);
 
     // The verifier guarantees definition before use. DCE can leave gaps in the IDs.
     let mut values = HashMap::<ValueId, IntValue>::new();
@@ -70,7 +70,7 @@ fn build_main<'ctx>(
             Op::Add(a, b) => builder.build_int_add(values[&a], values[&b], "add")?,
             Op::Mul(a, b) => builder.build_int_mul(values[&a], values[&b], "mul")?,
             Op::Print(id) => {
-                builder.build_call(printf, &[format.into(), values[&id].into()], "")?;
+                builder.build_call(print, &[values[&id].into()], "")?;
                 continue;
             }
         };
@@ -85,12 +85,18 @@ fn link(object: &[u8], output: &Path) -> Result<(), Box<dyn Error>> {
     let output = std::path::absolute(output)?;
     let dir = tempfile::tempdir_in(output.parent().ok_or("missing output filename")?)?;
     let object_path = dir.path().join("main.o");
+    let runtime_path = dir.path().join("runtime.o");
     let executable = dir.path().join("program");
     fs::write(&object_path, object)?;
+    fs::write(&runtime_path, RUNTIME)?;
 
     let cc = env::var_os("CC").unwrap_or_else(|| "cc".into());
-    let result = Command::new(&cc)
+    let mut linker = Command::new(&cc);
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    linker.args(["-nostdlib", "-static", "-Wl,-e,_start"]);
+    let result = linker
         .arg(&object_path)
+        .arg(&runtime_path)
         .arg("-o")
         .arg(&executable)
         .output()

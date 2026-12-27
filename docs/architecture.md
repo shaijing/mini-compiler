@@ -11,7 +11,7 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
   ↓ 优化完成
 优化后 IR
   ├─ 解释器 → Vec<i64>
-  └─ LLVM IR → 目标文件 → cc → 可执行文件
+  └─ LLVM IR → 目标文件 + runtime.o → cc → 可执行文件
 ```
 
 | 文件 | 职责 |
@@ -19,6 +19,8 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
 | [compiler-dsl](../crates/compiler-dsl/src/lib.rs) | 解析 DSL 并生成优化后的 IR |
 | [compiler-macro](../crates/compiler-macro/src/lib.rs) | 在编译期解释执行 IR 并生成输出向量 |
 | [compiler-llvm](../crates/compiler-llvm/src/lib.rs) | 生成 LLVM IR、目标文件和本机可执行文件 |
+| [runtime/lib.rs](../crates/compiler-llvm/runtime/lib.rs) | 将有符号整数格式化为十进制并输出 |
+| [runtime/linux_x86_64.rs](../crates/compiler-llvm/runtime/linux_x86_64.rs) | 实现 Linux x86-64 的启动、标准输出和退出 |
 | [mini-compiler](../crates/compiler-llvm/src/main.rs) | 读取源码文件、报告错误并调用 LLVM 后端 |
 | [pipeline.rs](../crates/compiler-core/examples/pipeline.rs) | 构造示例 AST、运行整个流程并比较输出 |
 | [src/ast.rs](../crates/compiler-core/src/ast.rs) | 定义表达式、语句和程序 |
@@ -75,11 +77,19 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 | --- | --- |
 | `Const` | 构造 `i64` 常量 |
 | `Add`、`Mul` | 生成不带 `nsw` 或 `nuw` 标记的整数运算，保持回绕语义 |
-| `Print` | 调用 C 运行库的 `printf("%lld\n", value)` |
+| `Print` | 调用 `void @mini_print(i64)`，每个值输出一行 |
 
 后端按 `ValueId` 保存 LLVM 值，允许死代码消除后编号不连续。当前 DSL 的算术操作数都能在编译期确定，所以优化后通常只剩常量和输出。[集成测试](../crates/compiler-llvm/tests/native.rs)也直接编译未优化的 IR，将两种可执行文件的输出与解释器逐行比较。
 
-`main` 返回 0。LLVM 验证模块后生成位置无关的目标代码。后端在输出目录下创建临时目录，写入目标文件，调用 `cc` 链接，成功后才把可执行文件移到指定位置。
+`main` 返回 0。LLVM 验证模块后生成位置无关的目标代码。后端在输出目录下创建临时目录，写入程序和运行时的目标文件，调用 `cc` 链接，成功后才把可执行文件移到指定位置。
+
+### print 的实现
+
+参考 Rust 将格式化和写入分开的做法，`mini_print` 用栈上的 21 字节缓冲区容纳负号、最多 19 位十进制数字和换行符。它先用 `unsigned_abs()` 取得无符号大小，这样也能表示 `i64::MIN` 的绝对值。随后从换行符前一位开始，反复取余、除以 10，逆序填入数字，最后按需补负号。即使输入为 0，也会写入一个数字。
+
+[构建脚本](../crates/compiler-llvm/build.rs)用 Rust 将这段 `no_std` 代码编译为 `runtime.o`，再由 `include_bytes!` 嵌入编译器。编译 `.mini` 文件时可以直接复用它。
+
+在 Linux x86-64 上，链接参数 `-nostdlib -static` 让程序使用自己的 `_start` 入口。它调用生成的 `main`，并把返回值交给内核的 `exit`。输出函数 `write_all` 直接调用 `write`，处理短写和中断，其他写入错误会使程序以状态码 1 退出。其他平台保留系统启动代码，并通过 `putchar` 写出相同的字节。
 
 ## 内置示例
 

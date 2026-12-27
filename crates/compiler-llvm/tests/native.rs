@@ -15,6 +15,34 @@ fn run(executable: &Path) -> String {
 }
 
 #[test]
+fn print_formats_zero_signs_and_i64_limits() {
+    let input = syn::parse_str::<Input>(
+        "print(0); print(-1); print(10); print(-100);
+         print(-9223372036854775808); print(9223372036854775807);",
+    )
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("print");
+    compile_executable(&input.into_ir().unwrap(), &exe).unwrap();
+    assert_eq!(
+        run(&exe),
+        "0\n-1\n10\n-100\n-9223372036854775808\n9223372036854775807\n"
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn print_exits_with_error_if_stdout_is_read_only() {
+    let input = syn::parse_str::<Input>("print(1);").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("print");
+    compile_executable(&input.into_ir().unwrap(), &exe).unwrap();
+    let read_only = fs::File::open(&exe).unwrap();
+    let status = Command::new(&exe).stdout(read_only).status().unwrap();
+    assert_eq!(status.code(), Some(1));
+}
+
+#[test]
 fn native_arithmetic_matches_interpreter_before_and_after_optimization() {
     let program = syn::parse_str::<Input>(
         "let unused = 3;
