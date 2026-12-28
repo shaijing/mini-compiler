@@ -4,19 +4,19 @@
 
 ## 安装开发扩展
 
-在仓库根目录运行以下命令。需要 Rust、rustup、Git 和 C 编译器。普通安装使用仓库中的 C 解析器，无需 LLVM 或 Node.js。
+在工作区所在的机器上，从仓库根目录安装语言服务器。需要 Rust 和 C 编译器，无需 LLVM 或 Node.js。
 
 ```sh
 cargo install --locked --path crates/compiler-lsp
-rustup target add wasm32-wasip2
-./editors/zed/prepare.sh
 ```
 
-在 Zed 的命令面板中执行 `zed: install dev extension`，选择仓库内的 `editors/zed` 目录。Zed 会构建扩展和语法，首次构建可能需要联网下载工具链。用 Zed 打开 [rewrite.mini](../crates/compiler-frontend/examples/rewrite.mini)，确认语言显示为 Mini。
+在运行 Zed 桌面客户端的机器上安装 Git 和 Rust（通过 rustup），执行 `rustup target add wasm32-wasip2`。在 Zed 命令面板中执行 `zed: install dev extension`，选择仓库内的 `editors/zed` 目录，或者选择源码 ZIP 解压后同时包含 `extension.toml` 和 `Cargo.toml` 的目录。
+
+Zed 会从 GitHub 获取指定版本的语法并构建扩展，首次构建可能需要联网下载工具链。用 Zed 打开 [rewrite.mini](../crates/compiler-frontend/examples/rewrite.mini)，确认语言显示为 Mini。
 
 扩展通过工作区的 `PATH` 查找 `mini-lsp`。如果只有高亮，在 Zed 终端中执行 `command -v mini-lsp`，确认 Cargo 的二进制目录（通常为 `~/.cargo/bin`）在路径中。调整环境后重新启动 Zed。
 
-Zed 从 Git 获取语法。准备脚本把当前的 C 源文件和头文件复制到 `editors/zed/target/mini-grammar`，在这个独立的本地仓库中创建快照，并生成带有绝对 `file://` 地址和版本号的 `extension.toml`。主仓库无需提交或推送。移动项目或清理构建目录后要重新运行脚本。语法发生变化时先[重新生成解析器](README.md#单独测试前端)，再重新安装服务、运行准备脚本并重建开发扩展。
+[扩展清单](../editors/zed/extension.toml) 中的 `[grammars.mini]` 通过 `path = "tree-sitter-mini"` 选择仓库子目录。修改语法后，先[重新生成解析器](README.md#单独测试前端)并将生成文件提交、推送到 GitHub，再把清单的 `rev` 更新到该提交的完整 SHA，重新安装服务并重建开发扩展。
 
 ## 试用
 

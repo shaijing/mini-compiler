@@ -11,3 +11,6 @@ name = "Mini LSP"
 languages = ["Mini"]
 
 [grammars.mini]
+repository = "https://github.com/shaijing/mini-compiler"
+rev = "230fa13255e47011340d768f1bc8dc97c5fbc5f8"
+path = "tree-sitter-mini"
