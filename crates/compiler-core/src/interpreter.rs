@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ir::{IR, Op, ValueId};
+use crate::ir::{IR, Op, ValueId, divide};
 use crate::verifier::verify;
 
 pub fn execute(ir: &IR)
@@ -24,6 +24,8 @@ pub fn execute(ir: &IR)
             Op::Mul(a, b) => {
                 Some(values[a].wrapping_mul(values[b]))
             }
+
+            Op::Div(a, b) => Some(divide(values[a], values[b])?),
 
             Op::Print(v) => {
                 outputs.push(values[v]);

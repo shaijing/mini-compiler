@@ -93,10 +93,15 @@ impl<'a> Parser<'a> {
 
     fn product(&mut self) -> Result<Expr, String> {
         let mut lhs = self.atom()?;
-        while self.eat(Kind::Star) {
-            lhs = Expr::Mul(Box::new(lhs), Box::new(self.atom()?));
+        loop {
+            if self.eat(Kind::Star) {
+                lhs = Expr::Mul(Box::new(lhs), Box::new(self.atom()?));
+            } else if self.eat(Kind::Slash) {
+                lhs = Expr::Div(Box::new(lhs), Box::new(self.atom()?));
+            } else {
+                return Ok(lhs);
+            }
         }
-        Ok(lhs)
     }
 
     fn atom(&mut self) -> Result<Expr, String> {

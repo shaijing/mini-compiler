@@ -44,6 +44,7 @@ fn run() -> Result<(), String> {
 
     let program = compiler_frontend::parse(&source)
         .map_err(|error| format!("{}:{error}", input.display()))?;
-    let ir = compiler_core::optimized_ir(&program)?;
+    let ir = compiler_core::optimized_ir(&program)
+        .map_err(|error| format!("{}: {error}", input.display()))?;
     compile_executable(&ir, &output).map_err(|e| format!("{}: {e}", output.display()))
 }

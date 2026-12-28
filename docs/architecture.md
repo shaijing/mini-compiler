@@ -42,7 +42,7 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
 program    = { statement ";" }
 statement  = "let" identifier "=" expression | "print" "(" expression ")"
 expression = product { "+" product }
-product    = atom { "*" atom }
+product    = atom { ("*" | "/") atom }
 atom       = [ "-" ] integer | identifier | "(" expression ")"
 ```
 
@@ -50,7 +50,7 @@ atom       = [ "-" ] integer | identifier | "(" expression ")"
 
 ## AST → IR
 
-`Program` 包含一组 `Stmt`，语句支持 `Let` 和 `Print`。表达式 `Expr` 支持 `Number`、`Var`、`Add` 和 `Mul`。二元表达式用 `Box<Expr>` 表达递归结构。例如 `2 + 3 * 4` 可以构造成 `Add(Number(2), Mul(Number(3), Number(4)))`，乘法是加法的右子树。
+`Program` 包含一组 `Stmt`，语句支持 `Let` 和 `Print`。表达式 `Expr` 支持 `Number`、`Var`、`Add`、`Mul` 和 `Div`。二元表达式用 `Box<Expr>` 表达递归结构。例如 `2 + 3 * 4` 可以构造成 `Add(Number(2), Mul(Number(3), Number(4)))`，乘法是加法的右子树。
 
 Lowering 递归处理子表达式，再生成父表达式的指令。上述表达式会生成：
 
@@ -72,7 +72,7 @@ Lowering 为每个计算结果分配新的 `ValueId`，用符号表记录变量�
 | --- | --- |
 | 操作数必须在当前指令之前定义 | `%1 = add %0, %99` 引用尚未定义的 `%99` |
 | 每个 SSA 值只能定义一次 | 两条指令都以 `%0` 为结果 |
-| `Const`、`Add`、`Mul` 必须有结果 | `add %0, %1` |
+| `Const`、`Add`、`Mul`、`Div` 必须有结果 | `div %0, %1` |
 | `Print` 没有结果 | `%2 = print %0` |
 
 所有计算值均为 `i64`。Verifier 检查 IR 的结构约束。优化前后的语义是否一致，需要另外通过执行对比或测试验证。
@@ -81,8 +81,8 @@ Lowering 为每个计算结果分配新的 `ValueId`，用符号表记录变量�
 
 PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功执行后调用 Verifier，并打印每一步生成的 IR。
 
-1. **常量折叠**从前往后遍历，用一张表记录已知常量。如果加法或乘法的两个操作数都是常量，就将原操作替换为 `Const`，保留结果 ID，使下游指令可以继续引用它。折叠和解释器均使用 `wrapping_add` 和 `wrapping_mul`，让整数溢出的行为保持一致。
-2. **死代码消除**从后往前遍历，以有副作用的 `Print` 为起点追踪依赖。保留一条指令时，把它引用的值标为活跃。遍历结束后恢复保留指令的原始顺序。没有活跃结果的纯计算可以删除。
+1. **常量折叠**从前往后遍历，用一张表记录已知常量。若两个操作数都是常量，就计算结果并替换为 `Const`，保留结果 ID。折叠和解释器都使用回绕算术。除法向零截断，`i64::MIN / -1` 回绕到 `i64::MIN`，除数为零时报错。
+2. **死代码消除**从后往前遍历，保留 `Print` 和可能报错的未折叠 `Div`，把它们引用的值标为活跃。已成功折叠为常量的除法如果没有被使用，就可以删除。
 3. **解释执行**先校验 IR，再按指令顺序维护 `ValueId → i64` 的映射。`Print` 将值追加到 `Vec<i64>`，调用方可以直接比较优化前后的输出及其顺序。
 
 ## LLVM 后端
@@ -93,6 +93,7 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 | --- | --- |
 | `Const` | 构造 `i64` 常量 |
 | `Add`、`Mul` | 生成不带 `nsw` 或 `nuw` 标记的整数运算，保持回绕语义 |
+| `Div` | 用 `sdiv` 执行有符号整数除法。除数为零时拒绝生成代码，为 `-1` 时用回绕取负处理溢出 |
 | `Print` | 调用 `void @mini_print(i64)`，每个值输出一行 |
 
 后端按 `ValueId` 保存 LLVM 值，允许死代码消除后编号不连续。当前 DSL 的算术操作数都能在编译期确定，所以优化后通常只剩常量和输出。[集成测试](../crates/compiler-llvm/tests/native.rs)也直接编译未优化的 IR，将两种可执行文件的输出与解释器逐行比较。

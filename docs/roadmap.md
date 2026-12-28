@@ -17,7 +17,7 @@
 
 ## 接入 Rust 过程宏
 
-`compute!` 支持 `let`、`print`、`i64` 字面量、变量、括号、加法和乘法。语句以分号结尾。
+`compute!` 支持 `let`、`print`、`i64` 字面量、变量、括号、加法、乘法和整数除法。语句以分号结尾。
 
 ```rust
 use compiler_macro::compute;
@@ -26,8 +26,9 @@ let result = compute! {
     let a = 2 + 3;
     let b = a * 4;
     print(b);
+    print(b / 3);
 };
-assert_eq!(result, vec![20]);
+assert_eq!(result, vec![20, 6]);
 ```
 
 Workspace 中的 `compiler-core` 提供 AST、IR、校验、优化和解释执行。命令行通过 `compiler-frontend` 解析文本，过程宏通过 `compiler-dsl` 和 `syn` 解析 Rust Token 流。宏在编译期执行优化后的程序，再用 `quote` 生成包含各条 `print` 输出的 `Vec<i64>`。语法错误和未定义变量会指向对应的 token。

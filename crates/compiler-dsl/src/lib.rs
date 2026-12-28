@@ -65,12 +65,17 @@ fn expression(input: ParseStream<'_>, bindings: &HashSet<String>) -> Result<Expr
 
 fn product(input: ParseStream<'_>, bindings: &HashSet<String>) -> Result<Expr> {
     let mut lhs = atom(input, bindings)?;
-    while input.peek(Token![*]) {
-        input.parse::<Token![*]>()?;
-        let rhs = atom(input, bindings)?;
-        lhs = Expr::Mul(Box::new(lhs), Box::new(rhs));
+    loop {
+        if input.peek(Token![*]) {
+            input.parse::<Token![*]>()?;
+            lhs = Expr::Mul(Box::new(lhs), Box::new(atom(input, bindings)?));
+        } else if input.peek(Token![/]) {
+            input.parse::<Token![/]>()?;
+            lhs = Expr::Div(Box::new(lhs), Box::new(atom(input, bindings)?));
+        } else {
+            return Ok(lhs);
+        }
     }
-    Ok(lhs)
 }
 
 fn atom(input: ParseStream<'_>, bindings: &HashSet<String>) -> Result<Expr> {

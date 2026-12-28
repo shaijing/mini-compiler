@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ir::{IR, Op, ValueId};
+use crate::ir::{IR, Op, ValueId, divide};
 use super::Pass;
 
 pub struct ConstantFolding;
@@ -30,6 +30,13 @@ impl Pass for ConstantFolding {
                     constants.get(a)
                         .zip(constants.get(b))
                         .map(|(a, b)| a.wrapping_mul(*b))
+                }
+
+                Op::Div(a, b) => {
+                    constants.get(a)
+                        .zip(constants.get(b))
+                        .map(|(a, b)| divide(*a, *b))
+                        .transpose()?
                 }
 
                 Op::Print(_) => None,

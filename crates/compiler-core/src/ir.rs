@@ -16,6 +16,7 @@ pub enum Op {
     Const(i64),
     Add(ValueId, ValueId),
     Mul(ValueId, ValueId),
+    Div(ValueId, ValueId),
     Print(ValueId),
 }
 
@@ -23,7 +24,7 @@ impl Op {
     pub fn operands(&self) -> Vec<ValueId> {
         match self {
             Op::Const(_) => vec![],
-            Op::Add(a, b) | Op::Mul(a, b) => {
+            Op::Add(a, b) | Op::Mul(a, b) | Op::Div(a, b) => {
                 vec![*a, *b]
             }
             Op::Print(v) => vec![*v],
@@ -31,8 +32,16 @@ impl Op {
     }
 
     pub fn has_side_effect(&self) -> bool {
-        matches!(self, Op::Print(_))
+        // A division can fail even when its result is unused.
+        matches!(self, Op::Print(_) | Op::Div(..))
     }
+}
+
+pub(crate) fn divide(lhs: i64, rhs: i64) -> Result<i64, String> {
+    if rhs == 0 {
+        return Err("division by zero".into());
+    }
+    Ok(lhs.wrapping_div(rhs))
 }
 
 #[derive(Debug, Clone)]
@@ -64,6 +73,9 @@ impl fmt::Display for IR {
                 }
                 Op::Mul(a, b) => {
                     writeln!(f, "mul {}, {}", a, b)?;
+                }
+                Op::Div(a, b) => {
+                    writeln!(f, "div {}, {}", a, b)?;
                 }
                 Op::Print(v) => {
                     writeln!(f, "print {}", v)?;

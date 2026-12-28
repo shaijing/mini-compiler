@@ -16,6 +16,11 @@ use syn::{Error, parse_macro_input};
 ///     print(a);
 ///     print(9223372036854775807 + 1);
 /// }, vec![-30, i64::MIN]);
+/// assert_eq!(compute! {
+///     print(2 + 15 / 4 * 3);
+///     print(-7 / 2);
+///     print(-9223372036854775808 / -1);
+/// }, vec![11, -3, i64::MIN]);
 /// assert!(compute! {}.is_empty());
 /// ```
 ///
@@ -28,7 +33,7 @@ use syn::{Error, parse_macro_input};
 /// ```compile_fail
 /// use compiler_macro::compute;
 ///
-/// compute! { print(1 / 2); };
+/// compute! { print(1 / (1 / 2)); };
 /// ```
 #[proc_macro]
 pub fn compute(tokens: TokenStream) -> TokenStream {

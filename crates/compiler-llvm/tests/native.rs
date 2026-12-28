@@ -52,6 +52,9 @@ fn native_arithmetic_matches_interpreter_before_and_after_optimization() {
          print(x * 2);
          let x = (x + 1) * -1;
          print(x);
+         print(x / (2 / -2));
+         print(-17 / (10 / 3));
+         print(23 / 5 * 3);
          print(-3 + 2 * 5);",
     )
     .unwrap();
@@ -67,6 +70,17 @@ fn native_arithmetic_matches_interpreter_before_and_after_optimization() {
         compile_executable(&ir, &exe).unwrap();
         assert_eq!(run(&exe), expected);
     }
+}
+
+#[test]
+fn unoptimized_division_by_zero_is_rejected_before_linking() {
+    let program = parse("print(7 / (1 / 2));").unwrap();
+    let ir = Lowering::default().lower(&program).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("test");
+    let error = compile_executable(&ir, &exe).unwrap_err();
+    assert_eq!(error.to_string(), "division by zero");
+    assert!(!exe.exists());
 }
 
 #[test]

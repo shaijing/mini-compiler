@@ -54,6 +54,13 @@ impl Lowering {
 
                 Ok(self.emit(Op::Mul(lhs, rhs)))
             }
+
+            Expr::Div(a, b) => {
+                let lhs = self.lower_expr(a)?;
+                let rhs = self.lower_expr(b)?;
+
+                Ok(self.emit(Op::Div(lhs, rhs)))
+            }
         }
     }
 

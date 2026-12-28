@@ -4,7 +4,7 @@ use compiler_frontend::parse;
 
 #[test]
 fn lexer_separates_words_literals_and_punctuation() {
-    let source = "let letter_2=-12i64; // comment\nprint(letter_2+3*4);";
+    let source = "let letter_2=-12i64; // comment\nprint(letter_2+3*4/2);";
     let tokens = tokenize(source).unwrap();
     assert_eq!(tokens.last().unwrap().offset, source.len());
     let kinds: Vec<_> = tokens.iter().map(|t| t.kind).collect();
@@ -24,6 +24,8 @@ fn lexer_separates_words_literals_and_punctuation() {
             Integer("3"),
             Star,
             Integer("4"),
+            Slash,
+            Integer("2"),
             RParen,
             Semicolon,
             Eof,
@@ -67,7 +69,8 @@ fn comments_identifiers_and_integer_spellings() {
 #[test]
 fn diagnostics_point_to_characters_and_end_of_input() {
     for (source, prefix) in [
-        ("let 值 = 1;\nprint(值 / 2);", "2:9: unexpected character"),
+        ("let 值 = 1;\nprint(值 % 2);", "2:9: unexpected character"),
+        ("print(1 / );", "1:11: expected an expression"),
         ("/* unfinished", "1:1: unterminated"),
         ("let x = x + 1;", "1:9: Undefined variable"),
         ("print(1)", "1:9: expected `;`"),
@@ -77,6 +80,46 @@ fn diagnostics_point_to_characters_and_end_of_input() {
         let error = parse(source).unwrap_err();
         assert!(error.starts_with(prefix), "{source}: {error}");
     }
+}
+
+#[test]
+fn division_is_left_associative_and_truncates_toward_zero() {
+    let program = parse(
+        "let n = 23;
+         print(2 + n / 5 * 3);
+         print(n / 5 / 2);
+         print(n / (5 / 2));
+         print(-7 / 2);
+         print(7 / -2);
+         print(-7 /* numerator */ / /* denominator */ -2);
+         print(-9223372036854775808 / -1);",
+    )
+    .unwrap();
+    let raw = Lowering::default().lower(&program).unwrap();
+    let folded = compiler_core::optimized_ir(&program).unwrap();
+    assert!(raw.to_string().contains("div %0,"));
+    assert!(!folded.to_string().contains("div "));
+    for ir in [raw, folded] {
+        assert_eq!(
+            interpreter::execute(&ir).unwrap(),
+            [14, 2, 11, -3, -3, 3, i64::MIN]
+        );
+    }
+}
+
+#[test]
+fn unused_division_by_zero_is_still_an_error() {
+    use compiler_core::passes::{Pass, dce::DeadCodeElimination};
+
+    let program = parse("let zero = 1 / 2; let unused = 42 / zero;").unwrap();
+    let mut ir = Lowering::default().lower(&program).unwrap();
+    assert_eq!(interpreter::execute(&ir).unwrap_err(), "division by zero");
+    assert_eq!(
+        compiler_core::optimized_ir(&program).unwrap_err(),
+        "division by zero"
+    );
+    DeadCodeElimination.run(&mut ir).unwrap();
+    assert_eq!(interpreter::execute(&ir).unwrap_err(), "division by zero");
 }
 
 #[test]

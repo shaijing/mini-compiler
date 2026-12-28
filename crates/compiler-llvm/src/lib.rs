@@ -8,7 +8,6 @@ use std::{env, fs, process::Command};
 use compiler_core::ir::{IR, Op, ValueId};
 use compiler_core::verifier;
 use inkwell::OptimizationLevel;
-use inkwell::builder::BuilderError;
 use inkwell::context::Context;
 use inkwell::module::Module;
 use inkwell::targets::{
@@ -51,7 +50,7 @@ fn build_main<'ctx>(
     context: &'ctx Context,
     module: &Module<'ctx>,
     ir: &IR,
-) -> Result<(), BuilderError> {
+) -> Result<(), Box<dyn Error>> {
     let i32_type = context.i32_type();
     let i64_type = context.i64_type();
     let main = module.add_function("main", i32_type.fn_type(&[], false), None);
@@ -69,6 +68,14 @@ fn build_main<'ctx>(
             // Plain LLVM add/mul wrap like the interpreter, without nsw/nuw flags.
             Op::Add(a, b) => builder.build_int_add(values[&a], values[&b], "add")?,
             Op::Mul(a, b) => builder.build_int_mul(values[&a], values[&b], "mul")?,
+            // All current operands are constant, even for unoptimized input IR.
+            // Never emit sdiv for zero or the overflowing i64::MIN / -1 case.
+            Op::Div(a, b) => match values[&b].get_sign_extended_constant() {
+                Some(0) => return Err("division by zero".into()),
+                Some(-1) => builder.build_int_neg(values[&a], "neg")?,
+                Some(_) => builder.build_int_signed_div(values[&a], values[&b], "div")?,
+                None => return Err("expected a constant divisor".into()),
+            },
             Op::Print(id) => {
                 builder.build_call(print, &[values[&id].into()], "")?;
                 continue;
