@@ -5,3 +5,5 @@ edition = "2024"
 
 [dependencies]
 compiler-core = { path = "../compiler-core" }
+tree-sitter = "0.26"
+tree-sitter-mini = { path = "../../tree-sitter-mini" }

@@ -1,8 +1,10 @@
 [workspace]
 members = [
+    "tree-sitter-mini",
     "crates/compiler-core",
     "crates/compiler-dsl",
     "crates/compiler-frontend",
+    "crates/compiler-lsp",
     "crates/compiler-macro",
     "crates/compiler-llvm",
 ]

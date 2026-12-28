@@ -1,0 +1,15 @@
+[package]
+name = "compiler-lsp"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "mini-lsp"
+path = "src/main.rs"
+
+[dependencies]
+compiler-frontend = { path = "../compiler-frontend" }
+tree-sitter = "0.26"
+lsp-server = "0.10"
+lsp-types = "0.97"
+serde_json = "1"

@@ -3,7 +3,14 @@ use compiler_core::lowering::Lowering;
 use compiler_core::passes::PassManager;
 
 fn main() -> Result<(), String> {
-    let program = compiler_frontend::parse(include_str!("rewrite.mini"))?;
+    let source = include_str!("rewrite.mini");
+    let program = compiler_frontend::parse(source).map_err(|diagnostics| {
+        diagnostics
+            .iter()
+            .map(|d| d.render(source))
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
     let original = Lowering::default().lower(&program)?;
     println!("Original IR:\n{original}");
 

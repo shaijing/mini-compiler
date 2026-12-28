@@ -1,0 +1,8 @@
+name = "Mini"
+grammar = "mini"
+path_suffixes = ["mini"]
+line_comments = ["// "]
+block_comment = ["/* ", " */"]
+brackets = [
+    { start = "(", end = ")", close = true, newline = true },
+]

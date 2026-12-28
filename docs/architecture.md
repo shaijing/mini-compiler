@@ -16,8 +16,11 @@ AST → Lowering → 原始 IR → 常量折叠 → 代数化简 → CSE → 死
 
 | 文件 | 职责 |
 | --- | --- |
-| [lexer.rs](../crates/compiler-frontend/src/lexer.rs) | 将源码切分成带字节偏移的 Token |
-| [parser.rs](../crates/compiler-frontend/src/parser.rs) | 递归下降解析语句和表达式，生成 AST |
+| [grammar.js](../tree-sitter-mini/grammar.js) | 定义语句、表达式优先级和词法规则，生成 Tree-sitter 解析器 |
+| [scanner.c](../tree-sitter-mini/src/scanner.c) | 识别嵌套块注释 |
+| [syntax.rs](../crates/compiler-frontend/src/syntax.rs) | 将完整的 CST 语句转换为共享 AST，校验整数 |
+| [semantics.rs](../crates/compiler-frontend/src/semantics.rs) | 将变量引用关联到当前可见的声明 |
+| [diagnostic.rs](../crates/compiler-frontend/src/diagnostic.rs) | 记录诊断类别、源码范围和消息，提供命令行格式化 |
 | [compiler-dsl](../crates/compiler-dsl/src/lib.rs) | 使用 `syn` 解析过程宏输入 |
 | [compiler-macro](../crates/compiler-macro/src/lib.rs) | 在编译期解释执行 IR 并生成输出向量 |
 | [compiler-llvm](../crates/compiler-llvm/src/lib.rs) | 生成 LLVM IR、目标文件和本机可执行文件 |
@@ -39,7 +42,7 @@ AST → Lowering → 原始 IR → 常量折叠 → 代数化简 → CSE → 死
 
 ## 源码 → AST
 
-`compiler_frontend::lexer::tokenize` 跳过空白、行注释和块注释。`compiler_frontend::parse` 调用词法分析器，再按下列规则解析。花括号表示重复零次或多次，方括号表示可选。
+Tree-sitter 按下列规则构造具体语法树（CST），保留行注释和嵌套块注释。转换为 AST 时跳过注释。花括号表示重复零次或多次，方括号表示可选。
 
 ```text
 program    = { statement ";" }
@@ -49,7 +52,15 @@ product    = atom { ("*" | "/") atom }
 atom       = [ "-" ] integer | identifier | "input" "(" ")" | "(" expression ")"
 ```
 
-`print` 在语句开头表示输出。解析 `2 + 3 * 4` 时，`product` 先把 `3 * 4` 组成子树，`expression` 再构造加法。负号只用于整数字面量。解析器在读完 `let` 右侧后才登记变量名。遇到非法字符、语法错误或未定义变量时，命令行会报告文件名和从 1 开始的行、列号。
+`print` 在语句开头表示输出，`input()` 表示读取输入。两者都能作为变量名。乘除法比加法优先，同级运算左结合。负号只用于整数字面量。整数支持十进制、十六进制、八进制、二进制、下划线和可选的 `i64` 后缀。
+
+### 编译与编辑器接口
+
+- `compiler_frontend::parse(source)` 供编译器使用。只要有诊断就返回 `Err(Vec<Diagnostic>)`，阻止不完整程序进入 IR。
+- `compiler_frontend::analyze(source, None)` 返回 CST、部分 AST、引用关系和按位置排序的诊断。含语法错误的语句会被跳过，后续完整语句仍可分析。整数转换失败的语句不进入 AST。名称解析独立遍历 CST，在分析完初始化表达式之后才登记新绑定，因此同名声明右侧可以引用上一条声明。
+- 编辑后先用 `Tree::edit` 将旧树的位置更新到新源码，再调用 `analyze(new_source, Some(&old_tree))`。Tree-sitter 可复用未改变的子树，AST 转换和名称解析仍按文件重新执行。
+
+共享 AST 也用于过程宏和手工构造的程序。文本前端把位置信息保存在 CST、引用关系和诊断中。`Span` 采用从 0 开始的 UTF-8 字节半开区间。命令行通过 `Diagnostic::render` 显示从 1 开始的行号和字符列号。
 
 ## AST → IR
 

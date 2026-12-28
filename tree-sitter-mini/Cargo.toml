@@ -1,0 +1,17 @@
+[package]
+name = "tree-sitter-mini"
+version = "0.1.0"
+edition = "2024"
+build = "bindings/rust/build.rs"
+
+[lib]
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+tree-sitter = "0.26"

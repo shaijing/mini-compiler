@@ -42,8 +42,13 @@ fn run() -> Result<(), String> {
         return Err("input and output must be different files".into());
     }
 
-    let program = compiler_frontend::parse(&source)
-        .map_err(|error| format!("{}:{error}", input.display()))?;
+    let program = compiler_frontend::parse(&source).map_err(|diagnostics| {
+        diagnostics
+            .iter()
+            .map(|diagnostic| format!("{}:{}", input.display(), diagnostic.render(&source)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
     let ir = compiler_core::optimized_ir(&program)
         .map_err(|error| format!("{}: {error}", input.display()))?;
     compile_executable(&ir, &output).map_err(|e| format!("{}: {e}", output.display()))

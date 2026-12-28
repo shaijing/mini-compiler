@@ -1,0 +1,1 @@
+../../../../tree-sitter-mini/queries/highlights.scm

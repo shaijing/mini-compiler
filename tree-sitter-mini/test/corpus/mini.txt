@@ -1,0 +1,132 @@
+==================
+Precedence and left associativity
+==================
+print(1 + 2 * 3 / 4 + (5 + 6));
+
+---
+
+(source_file
+  (print_statement
+    (binary_expression
+      (binary_expression
+        (integer)
+        (binary_expression
+          (binary_expression
+            (integer)
+            (integer))
+          (integer)))
+      (parenthesized_expression
+        (binary_expression
+          (integer)
+          (integer))))))
+
+==================
+Contextual names and input
+==================
+let input = input();
+let print = input;
+print(print);
+
+---
+
+(source_file
+  (let_statement
+    (identifier)
+    (input_expression))
+  (let_statement
+    (identifier)
+    (identifier))
+  (print_statement
+    (identifier)))
+
+==================
+Unicode, raw identifiers, and signed literals
+==================
+let 值 = - /* sign */ 0x8000_0000_0000_0000i64;
+let r#let = 0o10 + 0b11;
+print(值 / r#let);
+
+---
+
+(source_file
+  (let_statement
+    (identifier)
+    (negative_integer
+      (block_comment)
+      (integer)))
+  (let_statement
+    (identifier)
+    (binary_expression
+      (integer)
+      (integer)))
+  (print_statement
+    (binary_expression
+      (identifier)
+      (identifier))))
+
+==================
+Nested comments and division
+==================
+/* one /* two */ */
+print(4/**// /* denominator */2); // end
+
+---
+
+(source_file
+  (block_comment)
+  (print_statement
+    (binary_expression
+      (integer)
+      (block_comment)
+      (block_comment)
+      (integer)))
+  (line_comment))
+
+==================
+Missing statement terminator
+==================
+print(1)
+
+---
+
+(source_file
+  (print_statement
+    (integer)
+    (MISSING ";")))
+
+==================
+Unclosed nested comment
+==================
+/* one /* two */
+
+---
+
+(source_file
+  (unterminated_block_comment
+    (unclosed_comment)
+    (MISSING "*/")))
+
+==================
+Recover after missing expression
+==================
+let z = ; print(1);
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (MISSING identifier))
+  (print_statement
+    value: (integer)))
+
+==================
+Only raw let may be an identifier
+==================
+let let = 2;
+
+---
+
+(source_file
+  (ERROR
+    (integer)))
