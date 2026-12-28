@@ -11,9 +11,10 @@ impl fmt::Display for ValueId {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Op {
     Const(i64),
+    Input,
     Add(ValueId, ValueId),
     Mul(ValueId, ValueId),
     Div(ValueId, ValueId),
@@ -23,7 +24,7 @@ pub enum Op {
 impl Op {
     pub fn operands(&self) -> Vec<ValueId> {
         match self {
-            Op::Const(_) => vec![],
+            Op::Const(_) | Op::Input => vec![],
             Op::Add(a, b) | Op::Mul(a, b) | Op::Div(a, b) => {
                 vec![*a, *b]
             }
@@ -33,7 +34,7 @@ impl Op {
 
     pub fn has_side_effect(&self) -> bool {
         // A division can fail even when its result is unused.
-        matches!(self, Op::Print(_) | Op::Div(..))
+        matches!(self, Op::Input | Op::Print(_) | Op::Div(..))
     }
 }
 
@@ -65,6 +66,7 @@ impl fmt::Display for IR {
             }
 
             match &inst.op {
+                Op::Input => writeln!(f, "input")?,
                 Op::Const(v) => {
                     writeln!(f, "const {}", v)?;
                 }

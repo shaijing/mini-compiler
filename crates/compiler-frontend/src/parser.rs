@@ -107,6 +107,12 @@ impl<'a> Parser<'a> {
     fn atom(&mut self) -> Result<Expr, String> {
         match self.current() {
             Kind::LParen => self.parenthesized(),
+            Kind::Ident("input") if self.tokens[1].kind == Kind::LParen => {
+                self.advance();
+                self.advance();
+                self.expect(Kind::RParen, "expected `)` after `input(`")?;
+                Ok(Expr::Input)
+            }
             Kind::Ident(name) => {
                 if !self.bindings.contains(name) {
                     return Err(self.error(&format!("Undefined variable: {name}")));

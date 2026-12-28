@@ -13,8 +13,40 @@ global_asm!(
     "ud2",
 );
 
+const EINTR: isize = 4;
+
+pub fn fail() -> ! {
+    // SAFETY: SYS_exit terminates this single-threaded program.
+    unsafe { asm!("syscall", in("rax") 60usize, in("rdi") 1usize, options(noreturn)) }
+}
+
+pub fn read_byte() -> Option<u8> {
+    let mut byte = 0u8;
+    loop {
+        let read: isize;
+        // SAFETY: SYS_read may write one byte into this live stack slot.
+        unsafe {
+            asm!(
+                "syscall",
+                inlateout("rax") 0isize => read,
+                in("rdi") 0usize, // stdin
+                in("rsi") &mut byte,
+                in("rdx") 1usize,
+                lateout("rcx") _,
+                lateout("r11") _,
+                options(nostack),
+            );
+        }
+        match read {
+            1 => return Some(byte),
+            0 => return None,
+            n if n == -EINTR => continue,
+            _ => fail(),
+        }
+    }
+}
+
 pub fn write_all(mut bytes: &[u8]) {
-    const EINTR: isize = 4;
     while !bytes.is_empty() {
         let written: isize;
         // SAFETY: SYS_write reads at most bytes.len() bytes from this live slice.
@@ -35,8 +67,7 @@ pub fn write_all(mut bytes: &[u8]) {
             continue;
         }
         if written <= 0 || written as usize > bytes.len() {
-            // SAFETY: SYS_exit terminates this single-threaded program.
-            unsafe { asm!("syscall", in("rax") 60usize, in("rdi") 1usize, options(noreturn)) }
+            fail();
         }
         bytes = &bytes[written as usize..];
     }

@@ -1,6 +1,7 @@
 use std::fs;
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 
 use compiler_core::interpreter;
 use compiler_core::ir::{IR, Instruction, Op, ValueId};
@@ -13,6 +14,56 @@ fn run(executable: &Path) -> String {
     let result = Command::new(executable).output().unwrap();
     assert!(result.status.success(), "{result:?}");
     String::from_utf8(result.stdout).unwrap()
+}
+
+fn run_with_stdin(executable: &Path, input: &str) -> Output {
+    let mut child = Command::new(executable)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn native_rewrites_preserve_runtime_inputs_and_output_order() {
+    let program = parse(include_str!(
+        "../../compiler-frontend/examples/rewrite.mini"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("rewrite");
+    let raw = Lowering::default().lower(&program).unwrap();
+    for ir in [raw, optimized_ir(&program).unwrap()] {
+        compile_executable(&ir, &exe).unwrap();
+        for (input, expected) in [("3 4\n", "49\n7\n"), (" -2\n+5", "9\n3\n")] {
+            let output = run_with_stdin(&exe, input);
+            assert!(output.status.success());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn native_input_and_dynamic_division_check_boundaries() {
+    let program = parse("let x = input(); let y = input(); print(x / y);").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("divide");
+    compile_executable(&optimized_ir(&program).unwrap(), &exe).unwrap();
+    let result = run_with_stdin(&exe, "-9223372036854775808 -1");
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"-9223372036854775808\n");
+    for input in ["7 0", "7", "x 1", "9223372036854775808 1"] {
+        let output = run_with_stdin(&exe, input);
+        assert_eq!(output.status.code(), Some(1), "{input}");
+        assert!(output.stdout.is_empty());
+    }
 }
 
 #[test]

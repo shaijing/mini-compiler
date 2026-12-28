@@ -2,11 +2,11 @@
 
 [返回文档首页](README.md)
 
-当前实现已覆盖手工 AST、DSL 解析、线性 SSA、Lowering、Verifier、PassManager、常量折叠、死代码消除、解释执行和 LLVM 本机代码生成。下面的阶段编号表示建议的开发顺序。
+当前实现已覆盖手工 AST、DSL 解析、线性 SSA、Lowering、Verifier、PassManager、常量折叠、代数化简、公共子表达式消除、死代码消除、解释执行和 LLVM 本机代码生成。下面的阶段编号表示建议的开发顺序。
 
 | 阶段 | 方向 | 可验证的结果 |
 | --- | --- | --- |
-| V0.3 | 规则改写 | 支持 `x + 0 → x`、`x * 1 → x` 等代数化简，以及对纯操作的公共子表达式消除（CSE）。用具有非编译期已知输入的示例单独验证规则，区分规则改写与常量折叠。 |
+| V0.3 | 规则改写（已实现） | [运行时输入示例](../crates/compiler-frontend/examples/rewrite.mini)分别验证常量折叠、代数化简和纯操作的公共子表达式消除（CSE）。运行 `cargo run -p compiler-frontend --example rewrite` 查看各阶段 IR。 |
 | V0.4 | 图分析 | 建立使用到定义（Use-Def）及定义到使用（Def-Use）的索引。替换操作数后，索引和 IR 保持一致。对于无环数据依赖，能按拓扑顺序遍历。 |
 | V0.5 | 类型系统 | 先加入 `Bool` 和比较操作，再按需要扩展 `Float`、`String`、`Dataset` 或 `Tensor`。为操作定义输入输出约束，验证合法转换并拒绝类型不匹配。 |
 | V0.6 | 控制流 | 引入 BasicBlock、CFG 和分支，使用 Phi 节点或块参数合并路径上的值。扩展 Verifier 检查块终结指令、支配关系和合流参数，并用条件分支与循环验证解释执行。 |

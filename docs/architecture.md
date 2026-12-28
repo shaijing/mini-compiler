@@ -7,7 +7,7 @@
 命令行用 `compiler-frontend` 解析 `.mini` 文件，`compute!` 过程宏用 `compiler-dsl` 解析 Rust 提供的 Token 流。两个入口生成同一种 AST，再调用 `compiler_core::optimized_ir` 完成 Lowering、校验和优化。也可以手工构造 AST。
 
 ```text
-AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代码消除 → 校验
+AST → Lowering → 原始 IR → 常量折叠 → 代数化简 → CSE → 死代码消除
   ↓ 优化完成
 优化后 IR
   ├─ 解释器 → Vec<i64>
@@ -31,6 +31,9 @@ AST → Lowering → 原始 IR → 校验 → 常量折叠 → 校验 → 死代
 | [src/verifier.rs](../crates/compiler-core/src/verifier.rs) | 检查指令和 SSA 引用是否合法 |
 | [src/passes/mod.rs](../crates/compiler-core/src/passes/mod.rs) | 定义 Pass 接口，编排执行和校验 |
 | [src/passes/constant_folding.rs](../crates/compiler-core/src/passes/constant_folding.rs) | 预计算常量运算 |
+| [algebraic.rs](../crates/compiler-core/src/passes/algebraic.rs) | 用已有的 SSA 值替换可化简的表达式 |
+| [cse.rs](../crates/compiler-core/src/passes/cse.rs) | 复用已计算的纯表达式 |
+| [rewrite.rs](../crates/compiler-core/src/passes/rewrite.rs) | 更新后续操作数并移除已替换的定义 |
 | [src/passes/dce.rs](../crates/compiler-core/src/passes/dce.rs) | 删除对输出无贡献的指令 |
 | [src/interpreter.rs](../crates/compiler-core/src/interpreter.rs) | 按顺序执行 IR 并收集输出 |
 
@@ -43,14 +46,14 @@ program    = { statement ";" }
 statement  = "let" identifier "=" expression | "print" "(" expression ")"
 expression = product { "+" product }
 product    = atom { ("*" | "/") atom }
-atom       = [ "-" ] integer | identifier | "(" expression ")"
+atom       = [ "-" ] integer | identifier | "input" "(" ")" | "(" expression ")"
 ```
 
 `print` 在语句开头表示输出。解析 `2 + 3 * 4` 时，`product` 先把 `3 * 4` 组成子树，`expression` 再构造加法。负号只用于整数字面量。解析器在读完 `let` 右侧后才登记变量名。遇到非法字符、语法错误或未定义变量时，命令行会报告文件名和从 1 开始的行、列号。
 
 ## AST → IR
 
-`Program` 包含一组 `Stmt`，语句支持 `Let` 和 `Print`。表达式 `Expr` 支持 `Number`、`Var`、`Add`、`Mul` 和 `Div`。二元表达式用 `Box<Expr>` 表达递归结构。例如 `2 + 3 * 4` 可以构造成 `Add(Number(2), Mul(Number(3), Number(4)))`，乘法是加法的右子树。
+`Program` 包含一组 `Stmt`，语句支持 `Let` 和 `Print`。表达式 `Expr` 支持 `Number`、`Input`、`Var`、`Add`、`Mul` 和 `Div`。二元表达式用 `Box<Expr>` 表达递归结构。例如 `2 + 3 * 4` 可以构造成 `Add(Number(2), Mul(Number(3), Number(4)))`，乘法是加法的右子树。
 
 Lowering 递归处理子表达式，再生成父表达式的指令。上述表达式会生成：
 
@@ -72,18 +75,44 @@ Lowering 为每个计算结果分配新的 `ValueId`，用符号表记录变量�
 | --- | --- |
 | 操作数必须在当前指令之前定义 | `%1 = add %0, %99` 引用尚未定义的 `%99` |
 | 每个 SSA 值只能定义一次 | 两条指令都以 `%0` 为结果 |
-| `Const`、`Add`、`Mul`、`Div` 必须有结果 | `div %0, %1` |
+| `Const`、`Input`、`Add`、`Mul`、`Div` 必须有结果 | `div %0, %1` |
 | `Print` 没有结果 | `%2 = print %0` |
 
 所有计算值均为 `i64`。Verifier 检查 IR 的结构约束。优化前后的语义是否一致，需要另外通过执行对比或测试验证。
 
 ## 优化与解释执行
 
-PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功执行后调用 Verifier，并打印每一步生成的 IR。
+`PassManager::standard()` 注册以下四个 Pass。管理器在入口和每个 Pass 成功执行后调用 Verifier。`run` 打印每一步的 IR，命令行和宏通过 `run_with` 静默执行。
 
 1. **常量折叠**从前往后遍历，用一张表记录已知常量。若两个操作数都是常量，就计算结果并替换为 `Const`，保留结果 ID。折叠和解释器都使用回绕算术。除法向零截断，`i64::MIN / -1` 回绕到 `i64::MIN`，除数为零时报错。
-2. **死代码消除**从后往前遍历，保留 `Print` 和可能报错的未折叠 `Div`，把它们引用的值标为活跃。已成功折叠为常量的除法如果没有被使用，就可以删除。
-3. **解释执行**先校验 IR，再按指令顺序维护 `ValueId → i64` 的映射。`Print` 将值追加到 `Vec<i64>`，调用方可以直接比较优化前后的输出及其顺序。
+2. **代数化简**用已有值替换 `x + 0`、`0 + x`、`x * 1`、`1 * x` 和 `x / 1`，用已有的零替换 `x * 0` 和 `0 * x`。不能把 `x / x` 直接改成 1，因为输入可能为零。
+3. **公共子表达式消除（CSE）**按操作及其操作数查找此前的结果。相同常量可以复用。加法、乘法按 SSA 编号排列查找键，所以 `x + y` 和 `y + x` 共用一次计算。输入、输出和可能失败的除法不参与合并。
+4. **死代码消除**从后往前保留 `Input`、`Print`、未折叠的 `Div` 以及它们依赖的值。即使 `input() * 0` 化简为零，读取仍会发生，后续输入不会错位。
+
+两个改写 Pass 共用一次顺序扫描的逻辑。每次先用替换表更新当前指令的操作数，再决定是否复用之前的值。如果复用，就记录从当前结果 ID 到保留 ID 的映射，并删除当前指令。这样可以连续处理 `(x + 0) * 1`，并同步更新引用结果的 `print`。
+
+### 用运行时输入区分各个 Pass
+
+运行 `cargo run -p compiler-frontend --example rewrite`。示例在优化结束后才给解释器传入数值，并通过 `execute_with_inputs` 比较优化前后的输出。
+
+| [示例程序](../crates/compiler-frontend/examples/rewrite.mini)的阶段 | 指令数 | 变化 |
+| --- | ---: | --- |
+| 原始 IR | 11 | 两次 `input()` 的值分别是 `x` 和 `y` |
+| 常量折叠 | 11 | 每条算术指令都有运行时操作数，IR 保持原样 |
+| 代数化简 | 9 | `a = (x + 0) * 1` 的使用处直接引用 `x` |
+| CSE | 8 | `b = x + y` 和 `c = y + x` 共用一次加法 |
+| 死代码消除 | 6 | 删除无用的常量 0 和 1 |
+
+最终 IR 保留两次读取和两次输出。对于输入 `3 4`，`%6` 是 7，`%8` 是 49。
+
+```text
+%0 = input
+%1 = input
+%6 = add %0, %1
+%8 = mul %6, %6
+print %8
+print %6
+```
 
 ## LLVM 后端
 
@@ -92,11 +121,12 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 | IR 操作 | LLVM 实现 |
 | --- | --- |
 | `Const` | 构造 `i64` 常量 |
+| `Input` | 调用 `i64 @mini_input()` 从标准输入读取有符号整数 |
 | `Add`、`Mul` | 生成不带 `nsw` 或 `nuw` 标记的整数运算，保持回绕语义 |
-| `Div` | 用 `sdiv` 执行有符号整数除法。除数为零时拒绝生成代码，为 `-1` 时用回绕取负处理溢出 |
+| `Div` | 已知除数时用 `sdiv`，对零报错，对 `-1` 用回绕取负。动态除数通过 `mini_div` 在运行时处理除零和溢出 |
 | `Print` | 调用 `void @mini_print(i64)`，每个值输出一行 |
 
-后端按 `ValueId` 保存 LLVM 值，允许死代码消除后编号不连续。当前 DSL 的算术操作数都能在编译期确定，所以优化后通常只剩常量和输出。[集成测试](../crates/compiler-llvm/tests/native.rs)也直接编译未优化的 IR，将两种可执行文件的输出与解释器逐行比较。
+后端按 `ValueId` 保存 LLVM 值，允许死代码消除后编号不连续。含 `input()` 的程序可以在运行时进行算术运算。[集成测试](../crates/compiler-llvm/tests/native.rs)也直接编译未优化的 IR，将两种可执行文件的输出与解释器逐行比较。
 
 `main` 返回 0。LLVM 验证模块后生成位置无关的目标代码。后端在输出目录下创建临时目录，写入程序和运行时的目标文件，调用 `cc` 链接，成功后才把可执行文件移到指定位置。
 
@@ -110,7 +140,7 @@ PassManager 按注册顺序执行 Pass，在流水线入口和每个 Pass 成功
 
 ## 内置示例
 
-以下语法用于展示 [pipeline.rs](../crates/compiler-core/examples/pipeline.rs) 中手工构造的程序。
+[pipeline.rs](../crates/compiler-core/examples/pipeline.rs) 手动注册常量折叠和死代码消除两个 Pass，演示以下纯常量程序。
 
 ```text
 let a = 2 + 3;

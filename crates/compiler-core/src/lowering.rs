@@ -32,6 +32,8 @@ impl Lowering {
                 Ok(self.emit(Op::Const(*v)))
             }
 
+            Expr::Input => Ok(self.emit(Op::Input)),
+
             Expr::Var(name) => {
                 self.symbols
                     .get(name)

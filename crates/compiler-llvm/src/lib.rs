@@ -59,22 +59,33 @@ fn build_main<'ctx>(
 
     let print_type = context.void_type().fn_type(&[i64_type.into()], false);
     let print = module.add_function("mini_print", print_type, None);
+    let input = module.add_function("mini_input", i64_type.fn_type(&[], false), None);
+    let div_type = i64_type.fn_type(&[i64_type.into(), i64_type.into()], false);
+    let div = module.add_function("mini_div", div_type, None);
 
     // The verifier guarantees definition before use. DCE can leave gaps in the IDs.
     let mut values = HashMap::<ValueId, IntValue>::new();
     for inst in &ir.instructions {
         let value = match inst.op {
             Op::Const(n) => i64_type.const_int(n as u64, true),
+            Op::Input => builder
+                .build_call(input, &[], "input")?
+                .try_as_basic_value()
+                .unwrap_basic()
+                .into_int_value(),
             // Plain LLVM add/mul wrap like the interpreter, without nsw/nuw flags.
             Op::Add(a, b) => builder.build_int_add(values[&a], values[&b], "add")?,
             Op::Mul(a, b) => builder.build_int_mul(values[&a], values[&b], "mul")?,
-            // All current operands are constant, even for unoptimized input IR.
             // Never emit sdiv for zero or the overflowing i64::MIN / -1 case.
             Op::Div(a, b) => match values[&b].get_sign_extended_constant() {
                 Some(0) => return Err("division by zero".into()),
                 Some(-1) => builder.build_int_neg(values[&a], "neg")?,
                 Some(_) => builder.build_int_signed_div(values[&a], values[&b], "div")?,
-                None => return Err("expected a constant divisor".into()),
+                None => builder
+                    .build_call(div, &[values[&a].into(), values[&b].into()], "div")?
+                    .try_as_basic_value()
+                    .unwrap_basic()
+                    .into_int_value(),
             },
             Op::Print(id) => {
                 builder.build_call(print, &[values[&id].into()], "")?;
@@ -100,7 +111,7 @@ fn link(object: &[u8], output: &Path) -> Result<(), Box<dyn Error>> {
     let cc = env::var_os("CC").unwrap_or_else(|| "cc".into());
     let mut linker = Command::new(&cc);
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    linker.args(["-nostdlib", "-static", "-Wl,-e,_start"]);
+    linker.args(["-nostdlib", "-static", "-Wl,-e,_start", "-Wl,--gc-sections"]);
     let result = linker
         .arg(&object_path)
         .arg(&runtime_path)

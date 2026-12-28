@@ -32,6 +32,9 @@ impl Pass for ConstantFolding {
                         .map(|(a, b)| a.wrapping_mul(*b))
                 }
 
+                Op::Div(_, b) if constants.get(b) == Some(&0) => {
+                    return Err("division by zero".into());
+                }
                 Op::Div(a, b) => {
                     constants.get(a)
                         .zip(constants.get(b))
@@ -39,7 +42,7 @@ impl Pass for ConstantFolding {
                         .transpose()?
                 }
 
-                Op::Print(_) => None,
+                Op::Input | Op::Print(_) => None,
             };
 
             if let (Some(id), Some(value)) =

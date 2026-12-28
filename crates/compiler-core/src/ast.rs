@@ -1,6 +1,7 @@
 #[derive(Debug, Clone)]
 pub enum Expr {
     Number(i64),
+    Input,
     Var(String),
 
     Add(Box<Expr>, Box<Expr>),

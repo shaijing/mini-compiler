@@ -3,7 +3,7 @@
 这是一个用 Rust 2024 实现的教学编译器，支持整数表达式、变量绑定和输出语句。可以用 `mini-compiler` 把源码编译成本机可执行文件，也可以用 `compute!` 在 Rust 编译期求值，或直接构造 AST 交给解释器执行。
 
 - [架构与实现](architecture.md)介绍手写前端、AST、线性 SSA IR、优化、解释器和 LLVM 后端。
-- [DSL 用法与后续路线](roadmap.md)给出 `compute!` 示例，以及规则改写、图分析、类型系统、控制流和工作流执行的扩展方向。
+- [DSL 用法与后续路线](roadmap.md)给出 `compute!` 示例，以及图分析、类型系统、控制流和工作流执行的扩展方向。
 
 ## 生成可执行文件
 
@@ -25,9 +25,21 @@ cargo run -p compiler-llvm -- crates/compiler-llvm/examples/compute.mini -o targ
 
 源码直接写 `let` 和 `print` 语句。省略 `-o` 时输出到当前目录的 `a.out`。要重复编译自己的程序，可先执行 `cargo build --release -p compiler-llvm`，再使用 `./target/release/mini-compiler input.mini -o program`。
 
-表达式支持 `+`、`*`、`/` 和括号。乘除法优先于加法，同级运算从左到右计算。整数除法向零截断，例如 `print(-7 / 2);` 输出 `-3`。除数为零会导致编译失败。
+表达式支持 `+`、`*`、`/` 和括号。乘除法优先于加法，同级运算从左到右计算。整数除法向零截断，例如 `print(-7 / 2);` 输出 `-3`。编译时已知除数为零会报错，运行时除零则以状态码 1 退出。
 
-在 Linux x86-64 上，生成的程序自带用 Rust 编写的 [`mini_print`](../crates/compiler-llvm/runtime/lib.rs)，直接通过 Linux 系统调用输出和退出。`cc` 只负责链接，运行程序无需 libc、Rust 标准库或 LLVM。其他平台仍使用系统启动代码和 C 运行库的 `putchar` 输出字节。
+在 Linux x86-64 上，生成的程序自带用 Rust 编写的[运行时](../crates/compiler-llvm/runtime/lib.rs)，直接通过 Linux 系统调用读写和退出。`cc` 只负责链接，运行程序无需 libc、Rust 标准库或 LLVM。其他平台仍使用系统启动代码和 C 运行库。
+
+## 观察代数化简和公共子表达式消除
+
+[示例源码](../crates/compiler-frontend/examples/rewrite.mini)用两次 `input()` 读取 `x` 和 `y`，因此编译时无法预先算出 `x + y`。第一条命令只需要 Rust，能看到每个 Pass 之后的 IR。后两条命令编译并运行同一份源码。
+
+```sh
+cargo run -p compiler-frontend --example rewrite
+cargo run -p compiler-llvm -- crates/compiler-frontend/examples/rewrite.mini -o target/rewrite
+printf '3 4\n' | ./target/rewrite
+```
+
+程序输出两行 `49` 和 `7`。换一组输入可以直接再次运行 `target/rewrite`。每次 `input()` 从标准输入读取一个十进制 `i64`，多个数用空白分隔。缺少输入、格式错误或超出范围时，程序以状态码 1 退出。`compute!` 在编译期求值，只支持不含 `input()` 的程序。
 
 ## 单独测试前端
 

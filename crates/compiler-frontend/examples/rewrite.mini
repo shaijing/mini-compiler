@@ -1,0 +1,7 @@
+let x = input();
+let y = input();
+let a = (x + 0) * 1;
+let b = a + y;
+let c = y + x;
+print(b * c);
+print(c);
